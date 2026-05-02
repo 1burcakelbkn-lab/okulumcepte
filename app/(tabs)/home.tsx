@@ -23,7 +23,9 @@ export default function HomeScreen() {
 
   const fetchMessages = async () => {
     setRefreshing(true);
-    const data = await messageService.getMessages(studentClass);
+    // İdareci her şeyi görür, öğretmen sadece kendi mesajlarını görür, öğrenci sınıfına göre görür
+    const authorFilter = isTeacher ? teacherName : undefined;
+    const data = await messageService.getMessages(studentClass, authorFilter);
     setMessages(data);
     setRefreshing(false);
   };

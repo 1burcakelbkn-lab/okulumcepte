@@ -137,17 +137,20 @@ export default function AdminScreen() {
                 <TextInput style={styles.input} placeholder="Ad Soyad" placeholderTextColor={Colors.textDim} value={name} onChangeText={setName} />
                 
                 <Text style={styles.label}>Branş Seçin</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.pickerScroll}>
-                  {userService.getBranches().map((b) => (
-                    <TouchableOpacity 
-                      key={b} 
-                      style={[styles.pickerItem, branch === b && styles.pickerItemActive]}
-                      onPress={() => setBranch(b)}
-                    >
-                      <Text style={[styles.pickerText, branch === b && styles.pickerTextActive]}>{b}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </ScrollView>
+                <View style={styles.comboboxContainer}>
+                  <ScrollView style={styles.comboboxScroll} nestedScrollEnabled={true}>
+                    {userService.getBranches().map((b) => (
+                      <TouchableOpacity 
+                        key={b} 
+                        style={[styles.comboboxItem, branch === b && styles.comboboxItemActive]}
+                        onPress={() => setBranch(b)}
+                      >
+                        <Text style={[styles.comboboxText, branch === b && styles.comboboxTextActive]}>{b}</Text>
+                        {branch === b && <Ionicons name="checkmark" size={18} color={Colors.background} />}
+                      </TouchableOpacity>
+                    ))}
+                  </ScrollView>
+                </View>
 
                 <TextInput style={styles.input} placeholder="Giriş Kodu" placeholderTextColor={Colors.textDim} value={code} onChangeText={setCode} />
               </View>
@@ -203,11 +206,39 @@ const styles = StyleSheet.create({
   roleBtnTextActive: { color: Colors.background },
   input: { backgroundColor: Colors.background, height: 55, borderRadius: BorderRadius.md, paddingHorizontal: Spacing.md, color: Colors.text, marginBottom: Spacing.md, borderWidth: 1, borderColor: Colors.border },
   label: { color: Colors.text, fontSize: 14, fontWeight: '600', marginBottom: 8 },
-  pickerScroll: { marginBottom: Spacing.md },
-  pickerItem: { paddingHorizontal: 15, paddingVertical: 8, borderRadius: 20, borderWidth: 1, borderColor: Colors.border, marginRight: 10, backgroundColor: Colors.background },
-  pickerItemActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
-  pickerText: { color: Colors.textDim },
-  pickerTextActive: { color: Colors.background, fontWeight: 'bold' },
+  comboboxContainer: {
+    maxHeight: 150,
+    backgroundColor: Colors.background,
+    borderRadius: BorderRadius.md,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    marginBottom: Spacing.md,
+    overflow: 'hidden',
+  },
+  comboboxScroll: {
+    width: '100%',
+  },
+  comboboxItem: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+  },
+  comboboxItemActive: {
+    backgroundColor: Colors.primary,
+  },
+  comboboxText: {
+    color: Colors.textDim,
+    fontSize: 14,
+    fontWeight: '500',
+  },
+  comboboxTextActive: {
+    color: Colors.background,
+    fontWeight: 'bold',
+  },
   saveButton: { backgroundColor: Colors.primary, height: 55, borderRadius: BorderRadius.md, justifyContent: 'center', alignItems: 'center' },
   saveButtonText: { color: Colors.background, fontSize: 18, fontWeight: 'bold' },
   emptyContainer: { alignItems: 'center', marginTop: 50 },

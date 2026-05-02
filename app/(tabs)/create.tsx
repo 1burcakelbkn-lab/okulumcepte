@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, TextInput, TouchableOpacity, ScrollView, Alert,
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Colors, Spacing, BorderRadius } from '../../constants/Theme';
 import { messageService } from '../../services/messageService';
+import { userService } from '../../services/userService';
 import { Ionicons } from '@expo/vector-icons';
 
 export default function CreateMessageScreen() {
@@ -12,7 +13,7 @@ export default function CreateMessageScreen() {
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [type, setType] = useState<'Duyuru' | 'Ödev' | 'Genel Duyuru'>('Duyuru');
-  const [targetClass, setTargetClass] = useState('');
+  const [targetClasses, setTargetClasses] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
 
   const classes = userService.getClasses();
@@ -23,13 +24,34 @@ export default function CreateMessageScreen() {
       setTitle(params.title as string);
       setContent(params.content as string);
       setType(params.type as 'Duyuru' | 'Ödev' | 'Genel Duyuru');
-      setTargetClass(params.targetClass as string);
+      setTargetClasses(Array.isArray(params.targetClasses) ? params.targetClasses : [params.targetClass as string]);
     }
   }, [params]);
 
+  const toggleClass = (className: string) => {
+    setTargetClasses(prev => 
+      prev.includes(className) 
+        ? prev.filter(c => c !== className) 
+        : [...prev, className]
+    );
+  };
+
+  const selectGrade = (grade: string) => {
+    const gradeClasses = classes.filter(c => c.startsWith(grade));
+    setTargetClasses(prev => {
+      // Eğer bu seviyedeki hepsi zaten seçiliyse, kaldır. Değilse, ekle.
+      const allSelected = gradeClasses.every(c => prev.includes(c));
+      if (allSelected) {
+        return prev.filter(c => !gradeClasses.includes(c));
+      } else {
+        return Array.from(new Set([...prev, ...gradeClasses]));
+      }
+    });
+  };
+
   const handleSave = async () => {
-    if (!title || !content || (type !== 'Genel Duyuru' && !targetClass)) {
-      Alert.alert('Hata', 'Lütfen tüm alanları doldurun.');
+    if (!title || !content || (type !== 'Genel Duyuru' && targetClasses.length === 0)) {
+      Alert.alert('Hata', 'Lütfen tüm alanları doldurun ve en az bir sınıf seçin.');
       return;
     }
 
@@ -39,7 +61,7 @@ export default function CreateMessageScreen() {
         title,
         content,
         type,
-        targetClass: type === 'Genel Duyuru' ? 'Hepsi' : targetClass,
+        targetClasses: type === 'Genel Duyuru' ? ['Hepsi'] : targetClasses,
         author: (params.teacherName as string) || (params.author as string) || 'Öğretmen',
         isGeneral: type === 'Genel Duyuru'
       };
@@ -107,18 +129,43 @@ export default function CreateMessageScreen() {
 
           {type !== 'Genel Duyuru' && (
             <View>
-              <Text style={styles.label}>Hedef Sınıf</Text>
+              <Text style={styles.label}>Hedef Sınıflar</Text>
+              
+              {/* Hızlı Seviye Seçimi */}
+              <View style={styles.gradeButtons}>
+                {['9', '10', '11', '12'].map((grade) => (
+                  <TouchableOpacity 
+                    key={grade} 
+                    style={[styles.gradeBtn, targetClasses.some(c => c.startsWith(grade)) && styles.gradeBtnActive]}
+                    onPress={() => selectGrade(grade)}
+                  >
+                    <Text style={[styles.gradeBtnText, targetClasses.some(c => c.startsWith(grade)) && styles.gradeBtnTextActive]}>
+                      Tüm {grade}'lar
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.classScroll}>
                 {classes.map((c) => (
                   <TouchableOpacity 
                     key={c} 
-                    style={[styles.classItem, targetClass === c && styles.classItemActive]}
-                    onPress={() => setTargetClass(c)}
+                    style={[styles.classItem, targetClasses.includes(c) && styles.classItemActive]}
+                    onPress={() => toggleClass(c)}
                   >
-                    <Text style={[styles.classItemText, targetClass === c && styles.classItemTextActive]}>{c}</Text>
+                    <Ionicons 
+                      name={targetClasses.includes(c) ? "checkbox" : "square-outline"} 
+                      size={18} 
+                      color={targetClasses.includes(c) ? Colors.background : Colors.textDim} 
+                      style={{ marginRight: 6 }}
+                    />
+                    <Text style={[styles.classItemText, targetClasses.includes(c) && styles.classItemTextActive]}>{c}</Text>
                   </TouchableOpacity>
                 ))}
               </ScrollView>
+              <Text style={styles.selectionInfo}>
+                {targetClasses.length > 0 ? `${targetClasses.length} sınıf seçildi` : 'Lütfen sınıf seçin'}
+              </Text>
             </View>
           )}
 
@@ -271,5 +318,39 @@ const styles = StyleSheet.create({
   classItemTextActive: {
     color: Colors.background,
     fontWeight: 'bold',
+  },
+  gradeButtons: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginBottom: Spacing.sm,
+  },
+  gradeBtn: {
+    backgroundColor: Colors.surface,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: BorderRadius.sm,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    marginRight: 8,
+    marginBottom: 8,
+  },
+  gradeBtnActive: {
+    backgroundColor: Colors.secondary,
+    borderColor: Colors.secondary,
+  },
+  gradeBtnText: {
+    color: Colors.textDim,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  gradeBtnTextActive: {
+    color: Colors.text,
+  },
+  selectionInfo: {
+    color: Colors.primary,
+    fontSize: 12,
+    fontWeight: '600',
+    marginTop: -Spacing.xs,
+    marginBottom: Spacing.md,
   },
 });

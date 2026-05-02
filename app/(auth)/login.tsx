@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, StyleSheet, TouchableOpacity, KeyboardAvoidingView, Platform, Image } from 'react-native';
+import { View, Text, TextInput, StyleSheet, TouchableOpacity, KeyboardAvoidingView, Platform, Image, ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Colors, Spacing, BorderRadius } from '../../constants/Theme';
 import { Ionicons } from '@expo/vector-icons';
@@ -96,17 +96,22 @@ export default function LoginScreen() {
         {role === 'student' && (
           <View style={styles.classSelectorContainer}>
             <Text style={styles.classLabel}>Sınıfınızı Seçin</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.classScroll}>
-              {classes.map((c) => (
-                <TouchableOpacity 
-                  key={c} 
-                  style={[styles.classItem, selectedClass === c && styles.classItemActive]}
-                  onPress={() => setSelectedClass(c)}
-                >
-                  <Text style={[styles.classItemText, selectedClass === c && styles.classItemTextActive]}>{c}</Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
+            <View style={styles.comboboxContainer}>
+              <ScrollView style={styles.comboboxScroll} nestedScrollEnabled={true}>
+                {classes.map((c) => (
+                  <TouchableOpacity 
+                    key={c} 
+                    style={[styles.comboboxItem, selectedClass === c && styles.comboboxItemActive]}
+                    onPress={() => setSelectedClass(c)}
+                  >
+                    <Text style={[styles.comboboxText, selectedClass === c && styles.comboboxTextActive]}>{c}</Text>
+                    {selectedClass === c && (
+                      <Ionicons name="checkmark-circle" size={18} color={Colors.background} />
+                    )}
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            </View>
           </View>
         )}
 
@@ -210,27 +215,35 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginBottom: Spacing.sm,
   },
-  classScroll: {
-    flexDirection: 'row',
-  },
-  classItem: {
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 20,
+  comboboxContainer: {
+    maxHeight: 180,
+    backgroundColor: Colors.background,
+    borderRadius: BorderRadius.md,
     borderWidth: 1,
     borderColor: Colors.border,
-    marginRight: 10,
-    backgroundColor: Colors.surface,
+    overflow: 'hidden',
   },
-  classItemActive: {
+  comboboxScroll: {
+    width: '100%',
+  },
+  comboboxItem: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+  },
+  comboboxItemActive: {
     backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
   },
-  classItemText: {
-    color: Colors.textDim,
-    fontWeight: '600',
+  comboboxText: {
+    color: Colors.text,
+    fontSize: 16,
+    fontWeight: '500',
   },
-  classItemTextActive: {
+  comboboxTextActive: {
     color: Colors.background,
     fontWeight: 'bold',
   },

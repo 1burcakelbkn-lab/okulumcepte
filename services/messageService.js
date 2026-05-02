@@ -23,7 +23,7 @@ let mockMessages = [
 
 export const messageService = {
   // GET ALL MESSAGES
-  getMessages: async (filterClass?: string) => {
+  getMessages: async (filterClass?: string, authorFilter?: string) => {
     // Real Firebase implementation:
     // const q = query(collection(db, "messages"), orderBy("timestamp", "desc"));
     // const querySnapshot = await getDocs(q);
@@ -31,8 +31,18 @@ export const messageService = {
 
     const sorted = [...mockMessages].sort((a, b) => b.timestamp - a.timestamp);
     
+    // Eğer öğretmen/idareci kendi mesajlarını görmek istiyorsa
+    if (authorFilter) {
+      return sorted.filter(m => m.author === authorFilter);
+    }
+
+    // Öğrenci için sınıf filtresi
     if (filterClass) {
-      return sorted.filter(m => m.isGeneral || m.targetClass === filterClass);
+      return sorted.filter(m => 
+        m.isGeneral || 
+        (m.targetClasses && m.targetClasses.includes(filterClass)) ||
+        m.targetClass === filterClass
+      );
     }
     
     return sorted;
@@ -42,7 +52,7 @@ export const messageService = {
   createMessage: async (messageData) => {
     const newMessage = {
       id: Math.random().toString(36).substr(2, 9),
-      targetClass: messageData.targetClass || 'Genel',
+      targetClasses: messageData.targetClasses || [],
       ...messageData,
       timestamp: new Date().getTime()
     };

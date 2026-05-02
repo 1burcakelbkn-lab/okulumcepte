@@ -22,8 +22,18 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
+      "bundler": "metro",
       "output": "static",
-      "favicon": "./assets/images/favicon.png"
+      "favicon": "./assets/images/favicon.png",
+      "description": "Okulum Cepte - Okul Duyuru ve Ödev Sistemi",
+      "backgroundColor": "#0F172A",
+      "themeColor": "#38BDF8",
+      "display": "standalone",
+      "splash": {
+        "image": "./assets/images/splash-icon.png",
+        "resizeMode": "contain",
+        "backgroundColor": "#0F172A"
+      }
     },
     "plugins": [
       "expo-router",
