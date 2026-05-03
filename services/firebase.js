@@ -1,24 +1,16 @@
-// Firebase Config Placeholder
-// Bu dosya ilerleyen aşamalarda Firebase Konsolundan alınacak bilgilerle doldurulacaktır.
-
-import { initializeApp } from "firebase/app";
+import { initializeApp, getApps } from "firebase/app";
 import { getFirestore } from "firebase/firestore";
-import { getAuth } from "firebase/auth";
 
 const firebaseConfig = {
-  apiKey: "YOUR_API_KEY",
-  authDomain: "YOUR_AUTH_DOMAIN",
-  projectId: "YOUR_PROJECT_ID",
-  storageBucket: "YOUR_STORAGE_BUCKET",
-  messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
-  appId: "YOUR_APP_ID"
+  apiKey: "AIzaSyCzI45broZDOaRh8SDYanYlPoeIF3gnixU",
+  authDomain: "okulumcepte-f6925.firebaseapp.com",
+  projectId: "okulumcepte-f6925",
+  storageBucket: "okulumcepte-f6925.firebasestorage.app",
+  messagingSenderId: "297910245891",
+  appId: "1:297910245891:web:08fd62a4f65f731a368c36",
+  measurementId: "G-N5Y7SP29NW"
 };
 
-// Initialize Firebase (Yorum satırı yapıldı, config girildiğinde açılacak)
-// const app = initializeApp(firebaseConfig);
-// export const db = getFirestore(app);
-// export const auth = getAuth(app);
-
-// Geçici olarak mock veri katmanı
-export const db = null;
-export const auth = null;
+// Birden fazla initialize olmayı önle (hot reload için)
+const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0];
+export const db = getFirestore(app);

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "297910245891",
+    "project_id": "okulumcepte-f6925",
+    "storage_bucket": "okulumcepte-f6925.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:297910245891:android:72f37bc401b3c79e368c36",
+        "android_client_info": {
+          "package_name": "com.okulumcepte.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAcMboEw8VJa2kvuE-PtXoLBH-SaZ0WX5Q"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

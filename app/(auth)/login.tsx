@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, TextInput, StyleSheet, TouchableOpacity, KeyboardAvoidingView, Platform, Image, ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Colors, Spacing, BorderRadius } from '../../constants/Theme';
@@ -12,28 +12,40 @@ export default function LoginScreen() {
   const [selectedClass, setSelectedClass] = useState('');
   const router = useRouter();
 
-  const classes = userService.getClasses();
+  const [classes, setClasses] = useState<string[]>([]);
 
-  const handleLogin = () => {
+  useEffect(() => {
+    userService.getClasses().then(setClasses);
+  }, []);
+
+  const handleLogin = async () => {
+    // İnternet kontrolü
+    const isOnline = await userService.checkConnection();
+    if (!isOnline) {
+      alert('İnternet bağlantısı bulunamadı! Lütfen bağlantınızı kontrol edin.');
+      return;
+    }
+
     if (role === 'student' && !selectedClass) {
       alert('Lütfen sınıfınızı seçin!');
       return;
     }
 
     if (role === 'admin') {
-      if (userService.validateAdmin(password)) {
+      const isValid = await userService.validateAdmin(password);
+      if (isValid) {
         router.replace({
-          pathname: '/(tabs)/admin', // Admin paneline git
+          pathname: '/(tabs)/admin',
           params: { userRole: 'admin' }
         });
       } else {
-        alert('Yönetici şifresi hatalı! (Demo: admin)');
+        alert('Yönetici şifresi hatalı!');
       }
       return;
     }
 
     if (role === 'teacher') {
-      const staff = userService.validateTeacherCode(password);
+      const staff = await userService.validateTeacherCode(password);
       if (staff) {
         router.replace({
           pathname: '/(tabs)/home',
@@ -133,6 +145,8 @@ export default function LoginScreen() {
           <Text style={styles.loginButtonText}>Giriş Yap</Text>
           <Ionicons name="arrow-forward" size={20} color={Colors.background} />
         </TouchableOpacity>
+
+        <Text style={styles.versionText}>v1.0.0</Text>
       </View>
     </KeyboardAvoidingView>
   );
@@ -284,4 +298,12 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     marginRight: Spacing.sm,
   },
+  versionText: {
+    color: Colors.textDim,
+    fontSize: 12,
+    textAlign: 'center',
+    marginTop: Spacing.md,
+    fontWeight: '500',
+    opacity: 0.7,
+  }
 });

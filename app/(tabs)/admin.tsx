@@ -3,9 +3,11 @@ import { View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput, Modal, S
 import { Colors, Spacing, BorderRadius } from '../../constants/Theme';
 import { Ionicons } from '@expo/vector-icons';
 import { userService } from '../../services/userService';
+import { messageService } from '../../services/messageService';
 import { useRouter } from 'expo-router';
+import ConfirmModal from '../../components/ConfirmModal';
 
-type TabType = 'staff' | 'classes' | 'branches';
+type TabType = 'staff' | 'classes' | 'branches' | 'system';
 
 export default function AdminScreen() {
   const [activeTab, setActiveTab] = useState<TabType>('staff');
@@ -18,6 +20,22 @@ export default function AdminScreen() {
   const [code, setCode] = useState('');
   const [role, setRole] = useState<'teacher' | 'manager'>('teacher');
   const [newItemName, setNewItemName] = useState('');
+  const [branchOptions, setBranchOptions] = useState<string[]>([]);
+
+  // Confirm modal states
+  const [deleteAllModal1, setDeleteAllModal1] = useState(false);
+  const [deleteAllModal2, setDeleteAllModal2] = useState(false);
+  const [successModal, setSuccessModal] = useState(false);
+  const [formErrorModal, setFormErrorModal] = useState(false);
+  const [formErrorMsg, setFormErrorMsg] = useState('');
+  const [deleteItemModal, setDeleteItemModal] = useState(false);
+  const [pendingDeleteItem, setPendingDeleteItem] = useState<{ id: string; name?: string } | null>(null);
+
+  // Şifre değiştirme states
+  const [currentPass, setCurrentPass] = useState('');
+  const [newPass, setNewPass] = useState('');
+  const [newPassConfirm, setNewPassConfirm] = useState('');
+  const [passSuccessModal, setPassSuccessModal] = useState(false);
 
   const router = useRouter();
 
@@ -25,21 +43,84 @@ export default function AdminScreen() {
     loadData();
   }, [activeTab]);
 
-  const loadData = () => {
-    if (activeTab === 'staff') setData(userService.getTeachers());
-    else if (activeTab === 'classes') setData(userService.getClasses().map((name, index) => ({ id: index.toString(), name })));
-    else if (activeTab === 'branches') setData(userService.getBranches().map((name, index) => ({ id: index.toString(), name })));
+  const loadData = async () => {
+    // Branş listesini her zaman yükle (personel eklerken gerekli)
+    const bl = await userService.getBranches();
+    setBranchOptions(bl);
+
+    if (activeTab === 'staff') {
+      const teachers = await userService.getTeachers();
+      setData(teachers);
+    } else if (activeTab === 'classes') {
+      const classList = await userService.getClasses();
+      setData(classList.map((name, index) => ({ id: index.toString(), name })));
+    } else if (activeTab === 'branches') {
+      setData(bl.map((name, index) => ({ id: index.toString(), name })));
+    } else if (activeTab === 'system') {
+      setData([]);
+    }
   };
 
-  const handleAdd = () => {
+  const handleChangePassword = async () => {
+    if (!currentPass || !newPass || !newPassConfirm) {
+      setFormErrorMsg('Tüm alanları doldurun!');
+      setFormErrorModal(true);
+      return;
+    }
+    if (newPass !== newPassConfirm) {
+      setFormErrorMsg('Yeni şifreler eşleşmiyor!');
+      setFormErrorModal(true);
+      return;
+    }
+    if (newPass.length < 4) {
+      setFormErrorMsg('Şifre en az 4 karakter olmalı!');
+      setFormErrorModal(true);
+      return;
+    }
+    const result = await userService.changeAdminPassword(currentPass, newPass);
+    if (result.success) {
+      setCurrentPass('');
+      setNewPass('');
+      setNewPassConfirm('');
+      setPassSuccessModal(true);
+    } else {
+      setFormErrorMsg(result.error || 'Hata oluştu!');
+      setFormErrorModal(true);
+    }
+  };
+
+  const handleDeleteAllMessages = () => {
+    setDeleteAllModal1(true); // 1. onay
+  };
+
+  const handleDeleteAllConfirm1 = () => {
+    setDeleteAllModal1(false);
+    setDeleteAllModal2(true); // 2. onay
+  };
+
+  const handleDeleteAllConfirm2 = async () => {
+    setDeleteAllModal2(false);
+    await messageService.deleteAllMessages();
+    setSuccessModal(true);
+  };
+
+  const handleAdd = async () => {
     if (activeTab === 'staff') {
-      if (!name || !branch || !code) { alert('Tüm alanları doldurun!'); return; }
-      userService.addTeacher({ name, branch, code, role });
+      if (!name || !branch || !code) { 
+        setFormErrorMsg('Tüm alanları doldurun!'); 
+        setFormErrorModal(true); 
+        return; 
+      }
+      await userService.addTeacher({ name, branch, code, role });
       setName(''); setBranch(''); setCode(''); setRole('teacher');
     } else {
-      if (!newItemName) { alert('İsim girin!'); return; }
-      if (activeTab === 'classes') userService.addClass(newItemName);
-      else userService.addBranch(newItemName);
+      if (!newItemName) { 
+        setFormErrorMsg('İsim girin!'); 
+        setFormErrorModal(true); 
+        return; 
+      }
+      if (activeTab === 'classes') await userService.addClass(newItemName);
+      else await userService.addBranch(newItemName);
       setNewItemName('');
     }
     setModalVisible(false);
@@ -47,9 +128,18 @@ export default function AdminScreen() {
   };
 
   const handleDelete = (id: string, name?: string) => {
-    if (activeTab === 'staff') userService.deleteTeacher(id);
-    else if (activeTab === 'classes') userService.deleteClass(name!);
-    else if (activeTab === 'branches') userService.deleteBranch(name!);
+    setPendingDeleteItem({ id, name });
+    setDeleteItemModal(true);
+  };
+
+  const handleDeleteItemConfirmed = async () => {
+    if (!pendingDeleteItem) return;
+    const { id, name } = pendingDeleteItem;
+    if (activeTab === 'staff') await userService.deleteTeacher(id);
+    else if (activeTab === 'classes') await userService.deleteClass(name!);
+    else if (activeTab === 'branches') await userService.deleteBranch(name!);
+    setPendingDeleteItem(null);
+    setDeleteItemModal(false);
     loadData();
   };
 
@@ -65,7 +155,7 @@ export default function AdminScreen() {
         <Text style={styles.cardSubtitle}>{item.branch}</Text>
         <View style={styles.codeBadge}><Text style={styles.codeText}>Kod: {item.code}</Text></View>
       </View>
-      <TouchableOpacity onPress={() => handleDelete(item.id)}><Ionicons name="trash-outline" size={20} color="#FF4444" /></TouchableOpacity>
+      <TouchableOpacity onPress={() => handleDelete(item.id, item.name)}><Ionicons name="trash-outline" size={20} color="#FF4444" /></TouchableOpacity>
     </View>
   );
 
@@ -89,30 +179,78 @@ export default function AdminScreen() {
       </View>
 
       <View style={styles.tabBar}>
-        {(['staff', 'classes', 'branches'] as TabType[]).map((tab) => (
+        {(['staff', 'classes', 'branches', 'system'] as TabType[]).map((tab) => (
           <TouchableOpacity 
             key={tab}
             style={[styles.tabItem, activeTab === tab && styles.tabItemActive]}
             onPress={() => setActiveTab(tab)}
           >
             <Text style={[styles.tabText, activeTab === tab && styles.tabTextActive]}>
-              {tab === 'staff' ? 'Personel' : (tab === 'classes' ? 'Sınıflar' : 'Branşlar')}
+              {tab === 'staff' ? 'Personel' : (tab === 'classes' ? 'Sınıflar' : (tab === 'branches' ? 'Branşlar' : 'Sistem'))}
             </Text>
           </TouchableOpacity>
         ))}
       </View>
 
-      <FlatList
-        data={data}
-        keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.listContent}
-        renderItem={activeTab === 'staff' ? renderStaffItem : renderSimpleItem}
-        ListEmptyComponent={<View style={styles.emptyContainer}><Text style={styles.emptyText}>Henüz kayıt yok.</Text></View>}
-      />
+      {activeTab === 'system' ? (
+      <ScrollView style={styles.listContent}>
+          <View style={styles.systemSection}>
+            <Text style={styles.systemSectionTitle}>Şifre Değiştir</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Mevcut Şifre"
+              placeholderTextColor={Colors.textDim}
+              secureTextEntry
+              value={currentPass}
+              onChangeText={setCurrentPass}
+            />
+            <TextInput
+              style={styles.input}
+              placeholder="Yeni Şifre"
+              placeholderTextColor={Colors.textDim}
+              secureTextEntry
+              value={newPass}
+              onChangeText={setNewPass}
+            />
+            <TextInput
+              style={styles.input}
+              placeholder="Yeni Şifre (Tekrar)"
+              placeholderTextColor={Colors.textDim}
+              secureTextEntry
+              value={newPassConfirm}
+              onChangeText={setNewPassConfirm}
+            />
+            <TouchableOpacity style={styles.saveButton} onPress={handleChangePassword}>
+              <Text style={styles.saveButtonText}>Şifreyi Güncelle</Text>
+            </TouchableOpacity>
+          </View>
 
-      <TouchableOpacity style={styles.fab} onPress={() => setModalVisible(true)}>
-        <Ionicons name="add" size={30} color={Colors.background} />
-      </TouchableOpacity>
+          <View style={styles.systemSection}>
+            <Text style={styles.systemSectionTitle}>Genel İşlemler</Text>
+            <TouchableOpacity style={styles.dangerButton} onPress={handleDeleteAllMessages}>
+              <Ionicons name="trash" size={20} color={Colors.background} />
+              <Text style={styles.dangerButtonText}>Sistemdeki Tüm Mesajları Temizle</Text>
+            </TouchableOpacity>
+            <Text style={styles.systemHelpText}>
+              Bu işlem okuldaki tüm sınıfların, tüm öğretmenlerin ve idarecilerin gönderdiği bütün mesajları kalıcı olarak siler.
+            </Text>
+          </View>
+        </ScrollView>
+      ) : (
+        <FlatList
+          data={data}
+          keyExtractor={(item) => item.id}
+          contentContainerStyle={styles.listContent}
+          renderItem={activeTab === 'staff' ? renderStaffItem : renderSimpleItem}
+          ListEmptyComponent={<View style={styles.emptyContainer}><Text style={styles.emptyText}>Henüz kayıt yok.</Text></View>}
+        />
+      )}
+
+      {activeTab !== 'system' && (
+        <TouchableOpacity style={styles.fab} onPress={() => setModalVisible(true)}>
+          <Ionicons name="add" size={30} color={Colors.background} />
+        </TouchableOpacity>
+      )}
 
       <Modal animationType="slide" transparent={true} visible={modalVisible} onRequestClose={() => setModalVisible(false)}>
         <View style={styles.modalOverlay}>
@@ -139,7 +277,7 @@ export default function AdminScreen() {
                 <Text style={styles.label}>Branş Seçin</Text>
                 <View style={styles.comboboxContainer}>
                   <ScrollView style={styles.comboboxScroll} nestedScrollEnabled={true}>
-                    {userService.getBranches().map((b) => (
+                    {branchOptions.map((b) => (
                       <TouchableOpacity 
                         key={b} 
                         style={[styles.comboboxItem, branch === b && styles.comboboxItemActive]}
@@ -170,6 +308,75 @@ export default function AdminScreen() {
           </KeyboardAvoidingView>
         </View>
       </Modal>
+
+      {/* 1. Onay */}
+      <ConfirmModal
+        visible={deleteAllModal1}
+        title="Tüm Mesajları Sil"
+        message="Sistemdeki TÜM mesajlar silinecektir. Devam etmek istiyor musunuz?"
+        confirmText="Evet, Devam Et"
+        cancelText="İptal"
+        isDestructive={true}
+        onCancel={() => setDeleteAllModal1(false)}
+        onConfirm={handleDeleteAllConfirm1}
+      />
+
+      {/* 2. Onay (KRİTİK) */}
+      <ConfirmModal
+        visible={deleteAllModal2}
+        title="⚠️ Kritik Uyarı"
+        message="TÜM sınıfların mesajları kalıcı olarak silinecektir. Bu işlem GERİ ALINAMAZ. Onaylıyor musunuz?"
+        confirmText="HER ŞEYİ SİL"
+        cancelText="Vazgeç"
+        isDestructive={true}
+        onCancel={() => setDeleteAllModal2(false)}
+        onConfirm={handleDeleteAllConfirm2}
+      />
+
+      {/* Başarı */}
+      <ConfirmModal
+        visible={successModal}
+        title="Başarılı ✓"
+        message="Sistemdeki tüm mesajlar temizlendi."
+        confirmText="Tamam"
+        cancelText=""
+        onCancel={() => setSuccessModal(false)}
+        onConfirm={() => setSuccessModal(false)}
+      />
+
+      {/* Form Hatası */}
+      <ConfirmModal
+        visible={formErrorModal}
+        title="Hata"
+        message={formErrorMsg}
+        confirmText="Tamam"
+        cancelText=""
+        onCancel={() => setFormErrorModal(false)}
+        onConfirm={() => setFormErrorModal(false)}
+      />
+
+      {/* Personel / Sınıf / Branş Silme Onayı */}
+      <ConfirmModal
+        visible={deleteItemModal}
+        title={activeTab === 'staff' ? 'Personeli Sil' : (activeTab === 'classes' ? 'Sınıfı Sil' : 'Branşı Sil')}
+        message={`"${pendingDeleteItem?.name ?? ''}" kaydını silmek istiyor musunuz? Bu işlem geri alınamaz.`}
+        confirmText="Sil"
+        cancelText="İptal"
+        isDestructive={true}
+        onCancel={() => { setDeleteItemModal(false); setPendingDeleteItem(null); }}
+        onConfirm={handleDeleteItemConfirmed}
+      />
+
+      {/* Şifre Değiştirildi */}
+      <ConfirmModal
+        visible={passSuccessModal}
+        title="Başarılı ✓"
+        message="Yönetici şifresi başarıyla güncellendi."
+        confirmText="Tamam"
+        cancelText=""
+        onCancel={() => setPassSuccessModal(false)}
+        onConfirm={() => setPassSuccessModal(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -242,5 +449,18 @@ const styles = StyleSheet.create({
   saveButton: { backgroundColor: Colors.primary, height: 55, borderRadius: BorderRadius.md, justifyContent: 'center', alignItems: 'center' },
   saveButtonText: { color: Colors.background, fontSize: 18, fontWeight: 'bold' },
   emptyContainer: { alignItems: 'center', marginTop: 50 },
-  emptyText: { color: Colors.textDim }
+  emptyText: { color: Colors.textDim },
+  systemSection: { marginBottom: Spacing.xl },
+  systemSectionTitle: { fontSize: 16, fontWeight: 'bold', color: Colors.textDim, marginBottom: Spacing.md, marginLeft: 4 },
+  dangerButton: { 
+    backgroundColor: '#FF4444', 
+    flexDirection: 'row', 
+    alignItems: 'center', 
+    justifyContent: 'center', 
+    padding: Spacing.md, 
+    borderRadius: BorderRadius.md,
+    gap: 10
+  },
+  dangerButtonText: { color: Colors.background, fontWeight: 'bold', fontSize: 16 },
+  systemHelpText: { color: Colors.textDim, fontSize: 12, marginTop: Spacing.md, lineHeight: 18, textAlign: 'center', paddingHorizontal: Spacing.lg }
 });

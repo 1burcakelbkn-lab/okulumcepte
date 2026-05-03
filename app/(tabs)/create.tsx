@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TextInput, TouchableOpacity, ScrollView, Alert, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, Text, StyleSheet, TextInput, TouchableOpacity, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Colors, Spacing, BorderRadius } from '../../constants/Theme';
 import { messageService } from '../../services/messageService';
 import { userService } from '../../services/userService';
 import { Ionicons } from '@expo/vector-icons';
+import ConfirmModal from '../../components/ConfirmModal';
+import { notificationService } from '../../services/notificationService';
 
 export default function CreateMessageScreen() {
   const params = useLocalSearchParams();
@@ -16,8 +18,19 @@ export default function CreateMessageScreen() {
   const [targetClasses, setTargetClasses] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
 
-  const classes = userService.getClasses();
+  // Modal states
+  const [confirmModal, setConfirmModal] = useState(false);
+  const [successModal, setSuccessModal] = useState(false);
+  const [errorModal, setErrorModal] = useState(false);
+  const [successMsg, setSuccessMsg] = useState('');
+
+  const [classes, setClasses] = useState<string[]>([]);
   const isManager = params.userRole === 'manager';
+
+  useEffect(() => {
+    userService.getClasses().then(setClasses);
+    userService.getBranches(); // ön yükleme
+  }, []);
 
   useEffect(() => {
     if (params.editMode === 'true') {
@@ -39,7 +52,6 @@ export default function CreateMessageScreen() {
   const selectGrade = (grade: string) => {
     const gradeClasses = classes.filter(c => c.startsWith(grade));
     setTargetClasses(prev => {
-      // Eğer bu seviyedeki hepsi zaten seçiliyse, kaldır. Değilse, ekle.
       const allSelected = gradeClasses.every(c => prev.includes(c));
       if (allSelected) {
         return prev.filter(c => !gradeClasses.includes(c));
@@ -49,12 +61,16 @@ export default function CreateMessageScreen() {
     });
   };
 
-  const handleSave = async () => {
+  const handleSavePress = () => {
     if (!title || !content || (type !== 'Genel Duyuru' && targetClasses.length === 0)) {
-      Alert.alert('Hata', 'Lütfen tüm alanları doldurun ve en az bir sınıf seçin.');
+      setErrorModal(true);
       return;
     }
+    setConfirmModal(true);
+  };
 
+  const handleConfirmed = async () => {
+    setConfirmModal(false);
     setLoading(true);
     try {
       const messageData = {
@@ -68,19 +84,22 @@ export default function CreateMessageScreen() {
 
       if (params.editMode === 'true') {
         await messageService.updateMessage(params.messageId as string, messageData);
-        Alert.alert('Başarılı', 'Mesaj güncellendi.');
+        setSuccessMsg('Mesaj başarıyla güncellendi.');
       } else {
         await messageService.createMessage(messageData);
+        
+        // Eğer Genel Duyuru ise tüm cihazlara PUSH gönder
         if (type === 'Genel Duyuru') {
-          Alert.alert('Bildirim Gönderildi', 'Tüm öğrencilere genel duyuru bildirimi iletildi.');
-        } else {
-          Alert.alert('Başarılı', 'Mesaj paylaşıldı.');
+          await notificationService.sendPushToAll(title, content);
         }
+
+        setSuccessMsg(type === 'Genel Duyuru'
+          ? 'Tüm öğrencilere genel duyuru iletildi.'
+          : 'Mesaj başarıyla paylaşıldı.');
       }
-      
-      router.back();
+      setSuccessModal(true);
     } catch (error) {
-      Alert.alert('Hata', 'İşlem sırasında bir sorun oluştu.');
+      setErrorModal(true);
     } finally {
       setLoading(false);
     }
@@ -131,7 +150,6 @@ export default function CreateMessageScreen() {
             <View>
               <Text style={styles.label}>Hedef Sınıflar</Text>
               
-              {/* Hızlı Seviye Seçimi */}
               <View style={styles.gradeButtons}>
                 {['9', '10', '11', '12'].map((grade) => (
                   <TouchableOpacity 
@@ -192,7 +210,7 @@ export default function CreateMessageScreen() {
 
           <TouchableOpacity 
             style={[styles.saveButton, loading && { opacity: 0.7 }]} 
-            onPress={handleSave}
+            onPress={handleSavePress}
             disabled={loading}
           >
             <Text style={styles.saveButtonText}>
@@ -201,6 +219,43 @@ export default function CreateMessageScreen() {
           </TouchableOpacity>
         </View>
       </ScrollView>
+
+      {/* Paylaşım onayı */}
+      <ConfirmModal
+        visible={confirmModal}
+        title={params.editMode === 'true' ? 'Güncelleme Onayı' : 'Paylaşım Onayı'}
+        message={params.editMode === 'true'
+          ? 'Bu mesajı güncellemek istiyor musunuz?'
+          : type === 'Genel Duyuru'
+            ? 'Tüm sınıflara genel duyuru gönderilecektir.'
+            : `Seçilen sınıflar:\n${targetClasses.join(', ')}\n\nBu sınıflara mesaj paylaşmak istiyor musunuz?`}
+        confirmText={params.editMode === 'true' ? 'Güncelle' : 'Paylaş'}
+        cancelText="İptal"
+        onCancel={() => setConfirmModal(false)}
+        onConfirm={handleConfirmed}
+      />
+
+      {/* Başarı */}
+      <ConfirmModal
+        visible={successModal}
+        title="Başarılı ✓"
+        message={successMsg}
+        confirmText="Tamam"
+        cancelText=""
+        onCancel={() => { setSuccessModal(false); router.back(); }}
+        onConfirm={() => { setSuccessModal(false); router.back(); }}
+      />
+
+      {/* Hata */}
+      <ConfirmModal
+        visible={errorModal}
+        title="Hata"
+        message="Lütfen tüm alanları doldurun ve en az bir sınıf seçin."
+        confirmText="Tamam"
+        cancelText=""
+        onCancel={() => setErrorModal(false)}
+        onConfirm={() => setErrorModal(false)}
+      />
     </KeyboardAvoidingView>
   );
 }

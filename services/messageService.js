@@ -1,80 +1,125 @@
 import { db } from './firebase';
-// import { collection, addDoc, getDocs, updateDoc, deleteDoc, doc, query, orderBy } from 'firebase/firestore';
+import {
+  collection, addDoc, getDocs, updateDoc, deleteDoc,
+  doc, query, orderBy, where, writeBatch, arrayUnion
+} from 'firebase/firestore';
 
-// Mock Data for initial testing
-let mockMessages = [
-  {
-    id: '1',
-    title: 'Matematik Ödevi',
-    content: 'Sayfa 45-50 arası çözülecek.',
-    type: 'Ödev',
-    author: 'Ahmet Yılmaz',
-    timestamp: new Date().getTime(),
-  },
-  {
-    id: '2',
-    title: 'Bilim Fuarı Duyurusu',
-    content: 'Proje başvuruları Cuma gününe kadar tamamlanmalıdır.',
-    type: 'Duyuru',
-    author: 'Ayşe Demir',
-    timestamp: new Date().getTime() - 100000,
-  }
-];
+const MESSAGES_COLLECTION = 'messages';
 
 export const messageService = {
-  // GET ALL MESSAGES
-  getMessages: async (filterClass?: string, authorFilter?: string) => {
-    // Real Firebase implementation:
-    // const q = query(collection(db, "messages"), orderBy("timestamp", "desc"));
-    // const querySnapshot = await getDocs(q);
-    // return querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
 
-    const sorted = [...mockMessages].sort((a, b) => b.timestamp - a.timestamp);
-    
-    // Eğer öğretmen/idareci kendi mesajlarını görmek istiyorsa
-    if (authorFilter) {
-      return sorted.filter(m => m.author === authorFilter);
-    }
+  // GET MESSAGES (sınıf veya yazar filtresiyle)
+  getMessages: async (filterClass, authorFilter) => {
+    try {
+      const q = query(collection(db, MESSAGES_COLLECTION), orderBy('timestamp', 'desc'));
+      const snapshot = await getDocs(q);
+      let messages = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
 
-    // Öğrenci için sınıf filtresi
-    if (filterClass) {
-      return sorted.filter(m => 
-        m.isGeneral || 
-        (m.targetClasses && m.targetClasses.includes(filterClass)) ||
-        m.targetClass === filterClass
-      );
+      if (authorFilter) {
+        return messages.filter(m => m.author === authorFilter);
+      }
+
+      if (filterClass) {
+        const upperFilter = filterClass.toUpperCase();
+        return messages.filter(m =>
+          m.isGeneral ||
+          (m.targetClasses && m.targetClasses.some(c => c.toUpperCase() === upperFilter)) ||
+          (m.targetClass && m.targetClass.toUpperCase() === upperFilter)
+        );
+      }
+
+      return messages;
+    } catch (error) {
+      console.error('getMessages error:', error);
+      return [];
     }
-    
-    return sorted;
+  },
+
+  // MARK AS READ (arrayUnion ile tekrar yazmaz)
+  markAsRead: async (messageId, userId) => {
+    try {
+      const docRef = doc(db, MESSAGES_COLLECTION, messageId);
+      await updateDoc(docRef, {
+        readBy: arrayUnion(userId)
+      });
+    } catch (error) {
+      console.error('markAsRead error:', error);
+    }
+  },
+
+  // GET UNREAD COUNT
+  getUnreadCount: async (studentClass, userId) => {
+    const messages = await messageService.getMessages(studentClass);
+    return messages.filter(m => !m.readBy?.includes(userId)).length;
   },
 
   // CREATE MESSAGE
   createMessage: async (messageData) => {
-    const newMessage = {
-      id: Math.random().toString(36).substr(2, 9),
-      targetClasses: messageData.targetClasses || [],
-      ...messageData,
-      timestamp: new Date().getTime()
-    };
-    mockMessages.push(newMessage);
-    return newMessage.id;
+    try {
+      const docRef = await addDoc(collection(db, MESSAGES_COLLECTION), {
+        ...messageData,
+        readBy: [],
+        timestamp: Date.now()
+      });
+      return docRef.id;
+    } catch (error) {
+      console.error('createMessage error:', error);
+      throw error;
+    }
   },
 
   // UPDATE MESSAGE
   updateMessage: async (id, updatedData) => {
-    // const docRef = doc(db, "messages", id);
-    // await updateDoc(docRef, updatedData);
-
-    const index = mockMessages.findIndex(m => m.id === id);
-    if (index !== -1) {
-      mockMessages[index] = { ...mockMessages[index], ...updatedData };
+    try {
+      const docRef = doc(db, MESSAGES_COLLECTION, id);
+      await updateDoc(docRef, updatedData);
+    } catch (error) {
+      console.error('updateMessage error:', error);
+      throw error;
     }
   },
 
-  // DELETE MESSAGE
+  // DELETE SINGLE MESSAGE
   deleteMessage: async (id) => {
-    // await deleteDoc(doc(db, "messages", id));
+    try {
+      await deleteDoc(doc(db, MESSAGES_COLLECTION, id));
+    } catch (error) {
+      console.error('deleteMessage error:', error);
+      throw error;
+    }
+  },
 
-    mockMessages = mockMessages.filter(m => m.id !== id);
+  // DELETE ALL MESSAGES (batch ile)
+  deleteAllMessages: async () => {
+    try {
+      const snapshot = await getDocs(collection(db, MESSAGES_COLLECTION));
+      const batch = writeBatch(db);
+      snapshot.docs.forEach(d => batch.delete(d.ref));
+      await batch.commit();
+    } catch (error) {
+      console.error('deleteAllMessages error:', error);
+      throw error;
+    }
+  },
+
+  // DELETE MESSAGES BY CLASS (batch ile)
+  deleteMessagesByClass: async (className) => {
+    try {
+      const snapshot = await getDocs(collection(db, MESSAGES_COLLECTION));
+      const batch = writeBatch(db);
+      const upper = className.toUpperCase();
+      snapshot.docs.forEach(d => {
+        const data = d.data();
+        const inTargetClasses = data.targetClasses?.some(c => c.toUpperCase() === upper);
+        const inTargetClass = data.targetClass?.toUpperCase() === upper;
+        if (inTargetClasses || inTargetClass) {
+          batch.delete(d.ref);
+        }
+      });
+      await batch.commit();
+    } catch (error) {
+      console.error('deleteMessagesByClass error:', error);
+      throw error;
+    }
   }
 };

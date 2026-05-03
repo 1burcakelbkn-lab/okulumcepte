@@ -1,10 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl, SafeAreaView } from 'react-native';
 import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import { Colors, Spacing } from '../../constants/Theme';
 import MessageCard from '../../components/MessageCard';
 import { messageService } from '../../services/messageService';
 import { Ionicons } from '@expo/vector-icons';
+import ConfirmModal from '../../components/ConfirmModal';
+import { notificationService } from '../../services/notificationService';
 
 export default function HomeScreen() {
   const { userRole, teacherName, teacherBranch, studentClass } = useLocalSearchParams<{ 
@@ -13,37 +15,96 @@ export default function HomeScreen() {
     teacherBranch?: string;
     studentClass?: string;
   }>();
+
   const [messages, setMessages] = useState<any[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
+  const [deleteModal, setDeleteModal] = useState(false);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [newMsgModal, setNewMsgModal] = useState(false);
+  const [newMsgCount, setNewMsgCount] = useState(0);
+
   const router = useRouter();
+  const isFirstLoad = useRef(true);
+  // Önceki okunmamış sayısını hafızada tut
+  const prevUnreadCount = useRef<number | null>(null);
 
   const isTeacher = userRole === 'teacher';
   const isManager = userRole === 'manager';
+  const isStudent = userRole === 'student';
   const canCreate = isTeacher || isManager;
+  const userId = isStudent ? `student_${studentClass}` : `staff_${teacherName}`;
 
-  const fetchMessages = async () => {
+  const fetchMessages = async (isReturn = false) => {
     setRefreshing(true);
-    // İdareci her şeyi görür, öğretmen sadece kendi mesajlarını görür, öğrenci sınıfına göre görür
     const authorFilter = isTeacher ? teacherName : undefined;
     const data = await messageService.getMessages(studentClass, authorFilter);
     setMessages(data);
+
+    if (isStudent) {
+      const count = data.filter(m => !m.readBy?.includes(userId)).length;
+      setUnreadCount(count);
+
+      // Daha önce sayfaya girilmişse ve yeni okunmamış mesaj varsa uyar
+      if (!isFirstLoad.current && prevUnreadCount.current !== null && count > prevUnreadCount.current) {
+        const diff = count - prevUnreadCount.current;
+        setNewMsgCount(diff);
+        setNewMsgModal(true);
+      }
+
+      prevUnreadCount.current = count;
+      isFirstLoad.current = false;
+    }
+
     setRefreshing(false);
   };
+  useEffect(() => {
+    fetchMessages();
+    // Bildirim kaydı
+    if (userId) {
+      notificationService.registerForPushNotificationsAsync(userId);
+    }
+  }, []);
 
-  // Sayfaya her geri dönüldüğünde (odaklanıldığında) verileri yenile
   useFocusEffect(
     React.useCallback(() => {
-      fetchMessages();
+      fetchMessages(true);
     }, [])
   );
 
-  const handleDelete = async (id: string) => {
-    await messageService.deleteMessage(id);
-    fetchMessages();
+  const handleMarkAsRead = async (messageId: string) => {
+    if (isStudent) {
+      // Zaten okunmuşsa tekrar işlem yapma
+      const msg = messages.find(m => m.id === messageId);
+      if (msg?.readBy?.includes(userId)) return;
+
+      await messageService.markAsRead(messageId, userId);
+      setMessages(prev => prev.map(m => 
+        m.id === messageId ? { ...m, readBy: [...(m.readBy || []), userId] } : m
+      ));
+      setUnreadCount(prev => {
+        const newCount = Math.max(0, prev - 1);
+        prevUnreadCount.current = newCount;
+        return newCount;
+      });
+    }
+  };
+
+  const handleDeletePress = (id: string) => {
+    setPendingDeleteId(id);
+    setDeleteModal(true);
+  };
+
+  const handleDeleteConfirmed = async () => {
+    if (pendingDeleteId) {
+      setDeleteModal(false);
+      await messageService.deleteMessage(pendingDeleteId);
+      setPendingDeleteId(null);
+      fetchMessages();
+    }
   };
 
   const handleEdit = (message: any) => {
-    // Navigate to create/edit screen with message data
     router.push({
       pathname: '/(tabs)/create',
       params: { editMode: 'true', messageId: message.id, teacherName, userRole, ...message }
@@ -55,9 +116,16 @@ export default function HomeScreen() {
       <View style={styles.header}>
         <View style={{ flex: 1 }}>
           <Text style={styles.welcome}>Merhaba, {canCreate ? teacherName : 'Öğrenci'}</Text>
-          <Text style={styles.roleText} numberOfLines={1}>
-            {isManager ? 'İdareci Paneli' : (isTeacher ? `${teacherBranch} Öğretmeni` : 'Okulum Cepte')}
-          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Text style={styles.roleText} numberOfLines={1}>
+              {isManager ? 'İdareci Paneli' : (isTeacher ? `${teacherBranch} Öğretmeni` : `${studentClass?.toUpperCase()} SINIFI`)}
+            </Text>
+            {isStudent && unreadCount > 0 && (
+              <View style={styles.headerBadge}>
+                <Text style={styles.headerBadgeText}>{unreadCount}</Text>
+              </View>
+            )}
+          </View>
         </View>
         <TouchableOpacity style={styles.profileButton} onPress={() => router.replace('/(auth)/login')}>
           <Ionicons name="log-out-outline" size={24} color={Colors.text} />
@@ -68,16 +136,22 @@ export default function HomeScreen() {
         data={messages}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
-          <MessageCard 
-            message={item} 
-            isTeacher={isTeacher} 
-            onDelete={handleDelete}
-            onEdit={handleEdit}
-          />
+          <TouchableOpacity 
+            activeOpacity={0.9} 
+            onPress={() => handleMarkAsRead(item.id)}
+          >
+            <MessageCard 
+              message={item} 
+              isTeacher={isTeacher || isManager}
+              onDelete={handleDeletePress}
+              onEdit={handleEdit}
+              isRead={item.readBy?.includes(userId)}
+            />
+          </TouchableOpacity>
         )}
         contentContainerStyle={styles.listContent}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={fetchMessages} tintColor={Colors.primary} />
+          <RefreshControl refreshing={refreshing} onRefresh={() => fetchMessages()} tintColor={Colors.primary} />
         }
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
@@ -98,6 +172,29 @@ export default function HomeScreen() {
           <Ionicons name="add" size={30} color={Colors.background} />
         </TouchableOpacity>
       )}
+
+      {/* Silme onayı */}
+      <ConfirmModal
+        visible={deleteModal}
+        title="Mesajı Sil"
+        message="Bu mesajı silmek istediğinizden emin misiniz? Bu işlem geri alınamaz."
+        confirmText="Sil"
+        cancelText="İptal"
+        isDestructive={true}
+        onCancel={() => { setDeleteModal(false); setPendingDeleteId(null); }}
+        onConfirm={handleDeleteConfirmed}
+      />
+
+      {/* Yeni mesaj bildirimi */}
+      <ConfirmModal
+        visible={newMsgModal}
+        title="🔔 Yeni Mesaj Geldi!"
+        message={`${studentClass?.toUpperCase()} sınıfına ${newMsgCount} yeni mesaj geldi. Görüntülemek ister misiniz?`}
+        confirmText="Gör"
+        cancelText="Sonra"
+        onCancel={() => setNewMsgModal(false)}
+        onConfirm={() => setNewMsgModal(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -161,5 +258,20 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.4,
     shadowRadius: 10,
+  },
+  headerBadge: {
+    backgroundColor: '#FF4444',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 10,
+    marginLeft: 10,
+    minWidth: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerBadgeText: {
+    color: '#FFF',
+    fontSize: 12,
+    fontWeight: 'bold',
   }
 });
